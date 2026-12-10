@@ -1,0 +1,11 @@
+# pnpm refuses packages published less than a day ago (minimumReleaseAge).
+# Astro 7.5.0 and the packages released with it were less than a day old at the first deploy,
+# so these exact versions are exempt. Future versions still go through the check.
+# Remove these entries once the next upgrade replaces these versions.
+minimumReleaseAgeExclude:
+  - astro@7.5.0
+  - '@astrojs/internal-helpers@0.14.0'
+  - '@astrojs/markdown-satteri@0.5.0'
+  - '@astrojs/runtime@0.1.4'
+  - '@astrojs/vite-plugin-astro@0.1.5'
+  - '@types/node@26.6.12'
