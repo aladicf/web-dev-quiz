@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Page not found | Web Developer Quiz">
+  <section class="not-found" aria-labelledby="not-found-title">
+    <p class="eyebrow">404</p>
+    <h1 id="not-found-title">Page not found</h1>
+    <p class="lead">This page does not exist. It may have moved, or the link has a typo.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/">Choose topics</a>
+      <a class="btn" href="/quiz?count=20">Start a 20-question quiz</a>
+      <a class="btn btn-ghost" href="/flashcards">Flashcards →</a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .not-found { padding-block: var(--space-12); max-width: 40rem; }
+  .not-found .eyebrow { margin: 0 0 var(--space-2); }
+  .lead { margin: var(--space-3) 0 0; color: var(--muted); font-size: 1.0625rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-6); }
+</style>

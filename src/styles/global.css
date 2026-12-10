@@ -245,16 +245,21 @@ kbd {
   .select,
   .select::picker(select) { appearance: base-select; }
 
-  .select { display: flex; align-items: center; }
+  .select { display: flex; align-items: center; padding: 0; }
   /* The <button><selectedcontent> from Select.astro: long values end in an
-     ellipsis before the chevron. */
+     ellipsis before the chevron. The button covers the whole select (the -1px margin
+     reaches over the border), so the tap target is one full-size box, not a small
+     button sitting inside a bigger one. */
   .select > .select-button {
     display: flex;
     align-items: center;
     flex: 1;
+    align-self: stretch;
     min-width: 0;
-    padding: 0;
+    margin: -1px;
+    padding: 0 2.25rem 0 var(--space-3);
     border: 0;
+    border-radius: inherit;
     background: none;
     color: inherit;
     font: inherit;
@@ -415,13 +420,15 @@ kbd {
   border-radius: 999px;
   overflow: hidden;
 }
+/* Scaled instead of resized so the fill animates on the compositor, not through layout.
+   Scripts set --fill from 0 to 1; .meter's rounded clip shapes the ends. */
 .meter-fill {
   display: block;
   height: 100%;
-  width: 0;
   background: var(--accent);
-  border-radius: 999px;
-  transition: width 400ms var(--ease);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left;
+  transition: transform 400ms var(--ease);
 }
 
 /* Stat tiles */

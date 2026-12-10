@@ -2,6 +2,17 @@
 import Base from '../layouts/Base.astro';
 import Select from '../components/Select.astro';
 import { allQuestions, topics } from '../data';
+import { PASS_MARK } from '../scripts/store';
+
+// [key, label, note shown before the script runs]; the script fills in the values and notes.
+const tiles = [
+  ['finished', 'Finished runs', ''],
+  ['pass-rate', 'Pass rate', ''],
+  ['accuracy', 'Answer accuracy', ''],
+  ['answered', 'Questions answered', ''],
+  ['mastered', 'Mastered', 'latest answer correct, or marked as known'],
+  ['due', 'Due for review', ''],
+] as const;
 
 const questionMeta = allQuestions.map((q) => ({
   id: q.id,
@@ -20,24 +31,34 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
       </p>
     </header>
 
+    <!-- The tiles, caption and chart box are rendered at full size here and only filled in
+         by the script, so nothing below them moves once the data loads. -->
     <section aria-labelledby="summary-title">
       <h2 id="summary-title" class="sr-only">Summary</h2>
-      <dl class="stats-grid" id="tiles"></dl>
-    </section>
-
-    <section class="section" id="in-progress-section" hidden aria-labelledby="in-progress-title">
-      <div class="section-head"><h2 id="in-progress-title">Unfinished runs</h2></div>
-      <ul class="rows panel" id="in-progress"></ul>
+      <dl class="stats-grid" id="tiles">
+        {tiles.map(([key, label, note]) => (
+          <div class="stat" data-stat={key}>
+            <dt>{label}</dt>
+            <dd class="stat-value">–</dd>
+            <dd class="stat-note">{note}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
 
     <section class="section" aria-labelledby="trend-title">
       <div class="section-head">
         <div>
           <h2 id="trend-title">Score per run</h2>
-          <p id="trend-caption"></p>
+          <p>Your last 30 finished runs at most, oldest on the left. The dashed line is the {PASS_MARK}% pass mark. Hover a bar for details; the table below has the same data.</p>
         </div>
       </div>
       <div class="panel chart-panel"><div class="chart" id="trend"></div></div>
+    </section>
+
+    <section class="section" id="in-progress-section" hidden aria-labelledby="in-progress-title">
+      <div class="section-head"><h2 id="in-progress-title">Unfinished runs</h2></div>
+      <ul class="rows panel" id="in-progress"></ul>
     </section>
 
     <section class="section" aria-labelledby="runs-title">
@@ -192,19 +213,20 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
     : Number.isFinite(nextDue)
       ? `Next review: ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(nextDue)}`
       : 'Wrong answers come back after 1, 3 and 7 days';
-  const tiles: [string, string, string][] = [
-    ['Finished runs', String(finished.length), unfinished.length ? `${unfinished.length} unfinished` : ''],
-    ['Pass rate', finished.length ? `${Math.round((passed / finished.length) * 100)}%` : '–', finished.length ? `${passed} of ${finished.length} runs at ${PASS_MARK}% or more` : `Pass mark is ${PASS_MARK}%`],
-    ['Answer accuracy', accuracy === null ? '–' : `${accuracy}%`, `${allAnswers.length} answers given`],
-    ['Questions answered', `${statuses.size} / ${questions.length}`, `${questions.length - statuses.size} never answered`],
-    ['Mastered', `${mastered} / ${questions.length}`, 'latest answer correct, or marked as known'],
-    ['Due for review', String(due), dueNote],
-  ];
-  $('tiles').replaceChildren(
-    ...tiles.map(([label, value, note]) =>
-      el('div', { className: 'stat' }, el('dt', {}, label), el('dd', { className: 'stat-value' }, value), el('dd', { className: 'stat-note' }, note)),
-    ),
-  );
+  // [value, note] per tile; the tiles themselves are rendered by the page (data-stat keys).
+  const tiles: Record<string, [string, string]> = {
+    finished: [String(finished.length), unfinished.length ? `${unfinished.length} unfinished` : 'none unfinished'],
+    'pass-rate': [finished.length ? `${Math.round((passed / finished.length) * 100)}%` : '–', finished.length ? `${passed} of ${finished.length} runs at ${PASS_MARK}% or more` : `Pass mark is ${PASS_MARK}%`],
+    accuracy: [accuracy === null ? '–' : `${accuracy}%`, `${allAnswers.length} answers given`],
+    answered: [`${statuses.size} / ${questions.length}`, `${questions.length - statuses.size} never answered`],
+    mastered: [`${mastered} / ${questions.length}`, 'latest answer correct, or marked as known'],
+    due: [String(due), dueNote],
+  };
+  for (const tile of $('tiles').querySelectorAll<HTMLElement>('[data-stat]')) {
+    const [value, note] = tiles[tile.dataset.stat!];
+    tile.querySelector('.stat-value')!.textContent = value;
+    tile.querySelector('.stat-note')!.textContent = note;
+  }
 
   // --- Unfinished runs -------------------------------------------------------
   if (unfinished.length) {
@@ -213,15 +235,23 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
       ...unfinished.map((run) => {
         const s = scoreRun(run);
         const remove = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: 'Delete' });
+        remove.setAttribute('aria-label', `Delete ${runName(run)}`);
         remove.addEventListener('click', () => confirmDelete(run));
+        const resume = el('a', { className: 'btn btn-primary btn-sm', href: `/quiz?run=${run.id}`, textContent: 'Resume' });
+        resume.setAttribute('aria-label', `Resume ${runName(run)}`);
         return el(
           'li',
           { className: 'row' },
           el('div', { className: 'row-main' }, el('p', { className: 'row-title' }, run.title), el('p', { className: 'row-meta' }, `Started ${formatDate(run.startedAt)} · ${s.answered} of ${s.total} answered · ${s.correct} correct`)),
-          el('div', { className: 'row-actions' }, remove, el('a', { className: 'btn btn-primary btn-sm', href: `/quiz?run=${run.id}`, textContent: 'Resume' })),
+          el('div', { className: 'row-actions' }, remove, resume),
         );
       }),
     );
+  }
+
+  /** Names a run in button labels, so "Open" and "Delete" say which run they act on. */
+  function runName(run: Run) {
+    return `run: ${run.title}, ${formatDate(run.finishedAt ?? run.startedAt)}`;
   }
 
   function confirmDelete(run: Run) {
@@ -244,10 +274,8 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
     const box = $('trend');
     if (!trendRuns.length) {
       box.replaceChildren(el('p', { className: 'chart-empty' }, 'Finish a quiz to see your scores here.'));
-      $('trend-caption').textContent = '';
       return;
     }
-    $('trend-caption').textContent = `Your last ${trendRuns.length} finished run${trendRuns.length === 1 ? '' : 's'}, oldest on the left. The dashed line is the ${PASS_MARK}% pass mark. Hover a bar for details; the table below has the same data.`;
 
     const width = Math.max(box.clientWidth, 200); // a 320px phone leaves ~240px for the chart
     const height = 220;
@@ -308,7 +336,10 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
       ...finished.slice(0, limit).map((run) => {
         const s = scoreRun(run);
         const remove = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: 'Delete' });
+        remove.setAttribute('aria-label', `Delete ${runName(run)}`);
         remove.addEventListener('click', () => confirmDelete(run));
+        const open = el('a', { className: 'btn btn-sm', href: `/quiz?run=${run.id}`, textContent: 'Open' });
+        open.setAttribute('aria-label', `Open ${runName(run)}`);
         return el(
           'tr',
           {},
@@ -318,7 +349,7 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
           el('td', {}, el('span', { className: `pass-badge ${s.passed ? 'is-pass' : 'is-fail'}`, textContent: s.passed ? '✓ Pass' : '✗ Below' })),
           el('td', { className: 'num' }, `${s.answered}/${s.total}`),
           el('td', { className: 'nowrap num' }, formatDuration(run.finishedAt! - run.startedAt)),
-          el('td', { className: 'nowrap row-end' }, el('a', { className: 'btn btn-sm', href: `/quiz?run=${run.id}`, textContent: 'Open' }), ' ', remove),
+          el('td', { className: 'nowrap row-end' }, open, ' ', remove),
         );
       }),
     );
@@ -342,11 +373,16 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
       const missed = ids.filter((id) => statuses.get(id)?.lastCorrect === false).length;
       const meter = el('span', { className: 'meter' }, el('span', { className: 'meter-fill' }));
       meter.setAttribute('aria-hidden', 'true');
-      (meter.firstChild as HTMLElement).style.width = `${acc ?? 0}%`;
+      (meter.firstChild as HTMLElement).style.setProperty('--fill', String((acc ?? 0) / 100));
       const actions = el('td', { className: 'nowrap row-end' });
-      if (unseen) actions.append(el('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}&mode=unseen`, textContent: `New (${unseen})` }));
-      if (missed) actions.append(unseen ? ' ' : '', el('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}&mode=missed`, textContent: `Missed (${missed})` }));
-      if (!unseen && !missed) actions.append(el('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}`, textContent: 'Retake' }));
+      const link = (href: string, text: string) => {
+        const a = el('a', { className: 'btn btn-sm', href, textContent: text });
+        a.setAttribute('aria-label', `${text}: ${t.title}`);
+        return a;
+      };
+      if (unseen) actions.append(link(`/quiz?t=${t.slug}&mode=unseen`, `New (${unseen})`));
+      if (missed) actions.append(unseen ? ' ' : '', link(`/quiz?t=${t.slug}&mode=missed`, `Missed (${missed})`));
+      if (!unseen && !missed) actions.append(link(`/quiz?t=${t.slug}`, 'Retake'));
       return el(
         'tr',
         {},
@@ -365,11 +401,13 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
     const [cls, text] = !s
       ? known.has(q.id) ? ['state-correct', '✓ Marked as known'] : ['', 'Never answered']
       : s.lastCorrect ? ['state-correct', s.lastGuessed ? '✓ Right, but guessed' : '✓ Last answer right'] : ['state-wrong', '✗ Last answer wrong'];
+    const practice = el('a', { className: 'btn btn-sm', href: practiceUrl([q.id], 'Single question'), textContent: 'Practice' });
+    practice.setAttribute('aria-label', `Practice: ${q.prompt}`);
     return el(
       'li',
       { className: 'row question-row' },
       el('div', { className: 'row-main' }, el('p', { className: 'row-title' }, q.prompt), el('p', { className: 'row-meta' }, topicTitle[q.topic] ?? q.topic, s ? ` · ${s.correct} of ${s.attempts} correct` : '', isDue(s) ? ' · due for review' : '', extra)),
-      el('div', { className: 'row-actions' }, el('span', { className: `chip ${cls}`, textContent: text }), el('a', { className: 'btn btn-sm', href: practiceUrl([q.id], 'Single question'), textContent: 'Practice' })),
+      el('div', { className: 'row-actions' }, el('span', { className: `chip ${cls}`, textContent: text }), practice),
     );
   }
 
@@ -436,11 +474,13 @@ const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
 <style>
   .page-head { padding-bottom: var(--space-6); }
 
-  .stats-grid :global(.stat-note:empty) { display: none; }
+  /* Notes wrap to two lines in narrow tiles; reserving them keeps the row height fixed as the script fills them in. */
+  .stats-grid .stat-note { min-height: 2lh; }
 
   .chart-panel { padding: var(--space-4) var(--space-4) var(--space-2); }
-  .chart { overflow: hidden; }
-  .chart :global(.chart-empty) { margin: 0; padding: var(--space-8) 0; text-align: center; color: var(--subtle); font-size: 0.875rem; }
+  /* Same height as the drawn chart (220px in drawTrend), so drawing it moves nothing. */
+  .chart { overflow: hidden; min-height: 220px; display: grid; align-items: center; }
+  .chart :global(.chart-empty) { margin: 0; text-align: center; color: var(--subtle); font-size: 0.875rem; }
   .chart :global(.grid) { stroke: var(--border); stroke-width: 1; }
   .chart :global(.axis) { fill: var(--subtle); font-size: 11px; font-family: var(--font-body); }
   .chart :global(.bar-fill) { fill: var(--accent); transition: fill 120ms var(--ease); }

@@ -325,7 +325,7 @@ function start(run: Run) {
     $('quiz-title').textContent = view === 'review' ? `Reviewing: ${run.title}` : run.title;
     $('quiz-position').textContent = `Question ${current + 1} of ${deck.length}`;
     $('quiz-score').textContent = `${correct} correct · ${answered} of ${deck.length} answered`;
-    $('progress-fill').style.width = `${(answered / deck.length) * 100}%`;
+    $('progress-fill').style.setProperty('--fill', String(answered / deck.length));
     const progress = $('progress');
     progress.setAttribute('aria-valuemax', String(deck.length));
     progress.setAttribute('aria-valuenow', String(answered));

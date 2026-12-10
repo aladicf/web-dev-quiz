@@ -11,6 +11,7 @@ const OPEN = 'open';
 const openCount = flashcards.length;
 const total = openCount + topics.reduce((n, t) => n + t.questions.length, 0);
 const practiceUrl = (id: string) => `/quiz?ids=${encodeURIComponent(id)}&title=${encodeURIComponent('Single question')}`;
+const plain = (text: string) => text.replace(/\*\*|`/g, '');
 ---
 
 <Base title="Flashcards | Web Developer Quiz">
@@ -42,7 +43,8 @@ const practiceUrl = (id: string) => `/quiz?ids=${encodeURIComponent(id)}&title=$
     </label>
     <button class="btn btn-sm toolbar-toggle" type="button" id="fc-toggle">Open all</button>
   </div>
-  <p class="summary" id="fc-summary" aria-live="polite"></p>
+  <!-- Filled in at build time so the line is already there before the script updates it (no layout shift). -->
+  <p class="summary" id="fc-summary" aria-live="polite">Showing {total} of {total} cards.</p>
   <p class="empty" id="fc-empty" hidden>No cards match. Try another search or topic.</p>
 
   <section class="group" data-group={OPEN} aria-labelledby="g-open">
@@ -100,7 +102,7 @@ const practiceUrl = (id: string) => `/quiz?ids=${encodeURIComponent(id)}&title=$
                 {q.sayIt && <p class="card-sayit"><span class="label">In one sentence</span> {q.sayIt}</p>}
                 <div class="card-foot">
                   <DocsLink {...q.docs} />
-                  <a class="btn btn-sm" href={practiceUrl(q.id)}>Try it as a quiz question</a>
+                  <a class="btn btn-sm" href={practiceUrl(q.id)} aria-label={`Try it as a quiz question: ${plain(q.prompt)}`}>Try it as a quiz question</a>
                 </div>
               </div>
             </details>

@@ -133,7 +133,8 @@ const topicTitles = Object.fromEntries(topics.map((t) => [t.slug, t.title]));
   .quiz-score { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .quiz-position { margin: var(--space-2) 0 0; font-size: 0.75rem; color: var(--subtle); font-variant-numeric: tabular-nums; }
   .progress-track { height: 0.25rem; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
-  .progress-fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width 300ms var(--ease); }
+  /* Scaled like .meter-fill (see global.css); quiz.ts sets --fill from 0 to 1. */
+  .progress-fill { height: 100%; background: var(--accent); transform: scaleX(var(--fill, 0)); transform-origin: left; transition: transform 300ms var(--ease); }
 
   /* --- Overview grid -------------------------------------------------------------- */
   .overview { margin: var(--space-2) 0 var(--space-4); }

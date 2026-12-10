@@ -4,13 +4,12 @@ import type { HTMLAttributes } from 'astro/types';
 type Props = HTMLAttributes<'select'>;
 
 const { class: className, ...rest } = Astro.props;
+
+// The <button><selectedcontent> pair is the customizable-select button: where
+// supported (Chromium), it lets the selected value shrink and end in an ellipsis.
+// Older parsers drop both tags, leaving a normal native select.
 ---
 
-<!--
-  The <button><selectedcontent> pair is the customizable-select button: where
-  supported (Chromium), it lets the selected value shrink and end in an ellipsis.
-  Older parsers drop both tags, leaving a normal native select.
--->
 <select class:list={['select', className]} {...rest}>
   <button class="select-button"><selectedcontent></selectedcontent></button>
   <slot />

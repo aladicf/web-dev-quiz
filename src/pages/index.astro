@@ -197,7 +197,7 @@ import { inline } from '../lib/inline';
       ...weakest.map((t) => {
         const meter = make('span', { className: 'meter' }, make('span', { className: 'meter-fill is-low' }));
         meter.setAttribute('aria-hidden', 'true');
-        (meter.firstChild as HTMLElement).style.width = `${t.accuracy}%`;
+        (meter.firstChild as HTMLElement).style.setProperty('--fill', String(t.accuracy / 100));
         const link = make('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}&count=10`, textContent: 'Practice 10' });
         link.setAttribute('aria-label', `Practice 10 questions: ${t.title}`);
         return make(
@@ -228,7 +228,7 @@ import { inline } from '../lib/inline';
     const fresh = ids.filter((id) => !statuses.has(id) && !known.has(id)).length;
     if (fresh < ids.length) el.textContent = `${done}/${ids.length} mastered · ${fresh} new`;
     const fill = el.closest('.topic-card')!.querySelector<HTMLElement>('.topic-meter-fill')!;
-    fill.style.width = `${(done / ids.length) * 100}%`;
+    fill.style.setProperty('--fill', String(done / ids.length));
   });
 </script>
 
