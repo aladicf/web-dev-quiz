@@ -1,0 +1,140 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description = 'Web developer quiz: JavaScript, TypeScript, React, Next.js, CSS, accessibility and more, with every answer explained.' } = Astro.props;
+const path = Astro.url.pathname;
+const nav = [
+  { href: '/', label: 'Topics' },
+  { href: '/quiz', label: 'Quick quiz' },
+  { href: '/flashcards', label: 'Flashcards' },
+  { href: '/history', label: 'History' },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ededf0'/%3E%3Cpath d='M11 11 6 16l5 5M21 11l5 5-5 5' fill='none' stroke='%2309090b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>
+          </span>
+          <span>Web Developer Quiz</span>
+        </a>
+        <nav aria-label="Main">
+          <ul>
+            {nav.map((item) => (
+              <li>
+                <a href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="container">
+      <slot />
+    </main>
+  </body>
+</html>
+
+<style>
+  .skip-link {
+    position: absolute;
+    left: var(--space-4);
+    top: -3rem;
+    padding: var(--space-2) var(--space-4);
+    background: var(--primary);
+    color: var(--primary-ink);
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    z-index: 30;
+  }
+  .skip-link:focus { top: var(--space-2); }
+
+  /* Sticky only where it fits on one row; on phones it wraps and would take too much of the screen. */
+  .site-header {
+    position: relative;
+    z-index: 20;
+    background: rgb(9 9 11 / 0.8);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    min-height: var(--header-h);
+    padding-block: var(--space-2);
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 650;
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .brand-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    border-radius: 0.45rem;
+    background: var(--primary);
+    color: var(--primary-ink);
+  }
+  nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: color 150ms var(--ease), background-color 150ms var(--ease);
+  }
+  nav a:hover { color: var(--text); background: var(--surface-2); }
+  nav a[aria-current='page'] { color: var(--text); background: var(--surface-3); }
+  @media (min-width: 40rem) {
+    .site-header { position: sticky; top: 0; }
+  }
+  /* Phones: brand on top, all four links on one full-width row (fits down to 320px). */
+  @media (max-width: 30rem) {
+    .header-inner { justify-content: center; }
+    nav { width: 100%; }
+    nav ul { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+    nav a { padding: 0 var(--space-2); font-size: 0.8125rem; }
+  }
+
+  main { padding-bottom: var(--space-12); }
+</style>

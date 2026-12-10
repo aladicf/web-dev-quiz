@@ -1,0 +1,355 @@
+---
+import Base from '../layouts/Base.astro';
+import Select from '../components/Select.astro';
+import { topics } from '../data';
+import { inline } from '../lib/inline';
+---
+
+<Base title="Web Developer Quiz">
+  <section class="hero" aria-labelledby="hero-title">
+    <h1 id="hero-title">Practice web development,<br class="wide-only" /> with every answer explained.</h1>
+    <p class="lead">
+      Pick topics or start a mixed quiz. Each answer shows why it is right or wrong, and questions you miss come back for review
+      until you know them.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary btn-lg" href="/quiz?count=20">Start a 20-question quiz</a>
+      <a class="btn btn-lg" id="practice-due" href="/quiz?mode=due&count=20" hidden>Due for review <span class="btn-count" data-count>0</span></a>
+      <a class="btn btn-lg" id="practice-unseen" href="/quiz?mode=unseen&count=20" hidden>New questions <span class="btn-count" data-count>0</span></a>
+      <a class="btn btn-lg" id="practice-missed" href="/quiz?mode=missed" hidden>Review missed <span class="btn-count" data-count>0</span></a>
+      <a class="btn btn-ghost btn-lg" href="/flashcards">Flashcards →</a>
+    </div>
+    <p class="hero-note small" id="next-review" hidden></p>
+  </section>
+
+  <section class="resume panel" id="resume" hidden aria-labelledby="resume-title">
+    <div class="resume-text">
+      <p class="eyebrow">Continue where you left off</p>
+      <h2 id="resume-title" class="resume-title"></h2>
+      <p class="muted small" id="resume-text"></p>
+    </div>
+    <div class="resume-actions">
+      <a class="btn" id="resume-more" href="/history" hidden>Other unfinished runs</a>
+      <a class="btn btn-primary" id="resume-link" href="/quiz">Resume</a>
+    </div>
+  </section>
+
+  <section class="section" id="stats" hidden aria-labelledby="stats-title">
+    <div class="section-head">
+      <h2 id="stats-title">Your progress</h2>
+      <a class="small" href="/history">Full history and stats →</a>
+    </div>
+    <dl class="stats-grid" id="stat-row"></dl>
+    <div class="weakest panel" id="weakest" hidden>
+      <h3 class="weakest-title">Weakest topics</h3>
+      <ul class="rows" id="weakest-list"></ul>
+    </div>
+  </section>
+
+  <form class="section builder" action="/quiz" method="get" aria-labelledby="builder-title">
+    <div class="section-head">
+      <div>
+        <h2 id="builder-title">Build a quiz</h2>
+        <p>Select topics, or leave them all unselected to mix everything.</p>
+      </div>
+    </div>
+
+    <div class="builder-bar">
+      <label class="field">
+        <span class="field-label">Questions</span>
+        <Select name="count">
+          <option value="10">10</option>
+          <option value="20" selected>20</option>
+          <option value="30">30</option>
+          <option value="all">All</option>
+        </Select>
+      </label>
+      <label class="field field-wide">
+        <span class="field-label">Include</span>
+        <Select name="mode">
+          <option value="">Any question</option>
+          <option value="unseen">Only never answered</option>
+          <option value="missed">Only ones I got wrong</option>
+        </Select>
+      </label>
+      <button class="btn btn-primary builder-start" type="submit" id="builder-start">Start quiz: all topics</button>
+    </div>
+
+    <ul class="topic-grid" role="list">
+      {topics.map((topic) => (
+        <li class="topic-card">
+          <label class="topic-label">
+            <input class="checkbox" type="checkbox" name="t" value={topic.slug} />
+            <span class="topic-title">{topic.title}</span>
+          </label>
+          {topic.extra && <span class="chip topic-badge">Extra topic</span>}
+          <p class="topic-blurb" set:html={inline(topic.blurb)} />
+          <div class="topic-foot">
+            <div class="topic-stats">
+              <span class="topic-progress" data-ids={topic.questions.map((q) => q.id).join(',')}>
+                {topic.questions.length} questions
+              </span>
+              <span class="meter" aria-hidden="true"><span class="meter-fill topic-meter-fill"></span></span>
+            </div>
+            <span class="topic-links">
+              <a href={`/flashcards?topic=${topic.slug}`} aria-label={`Flashcards: ${topic.title}`}>Cards</a>
+              <a href={`/quiz?t=${topic.slug}`} aria-label={`Start quiz: ${topic.title}`}>Start →</a>
+            </span>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </form>
+</Base>
+
+<script>
+  import { PASS_MARK, isDue, isMastered, loadKnown, loadRuns, questionStatuses, scoreRun } from '../scripts/store';
+
+  const runs = loadRuns();
+  const statuses = questionStatuses(runs);
+  const known = loadKnown();
+  const allIds = [...document.querySelectorAll<HTMLElement>('.topic-progress')].flatMap((el) => (el.dataset.ids ?? '').split(','));
+  const allIdSet = new Set(allIds);
+  const mastered = (id: string) => isMastered(id, statuses, known);
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+
+  // Resume banner: the most recently touched unfinished run.
+  const unfinished = runs.filter((r) => !r.finishedAt).sort((a, b) => b.updatedAt - a.updatedAt);
+  if (unfinished.length) {
+    const run = unfinished[0];
+    const s = scoreRun(run);
+    document.getElementById('resume-title')!.textContent = run.title;
+    document.getElementById('resume-text')!.textContent = `${s.answered} of ${s.total} answered · ${s.correct} correct`;
+    (document.getElementById('resume-link') as HTMLAnchorElement).href = `/quiz?run=${run.id}`;
+    document.getElementById('resume-more')!.hidden = unfinished.length < 2;
+    document.getElementById('resume')!.hidden = false;
+  }
+
+  // Quick practice buttons.
+  const unseen = allIds.filter((id) => !statuses.has(id) && !known.has(id)).length;
+  const missed = [...statuses.values()].filter((s) => !s.lastCorrect).length;
+  const due = allIds.filter((id) => isDue(statuses.get(id))).length;
+  for (const [id, count, show] of [
+    ['practice-due', due, due > 0],
+    ['practice-unseen', unseen, (statuses.size > 0 || known.size > 0) && unseen > 0],
+    ['practice-missed', missed, missed > 0],
+  ] as const) {
+    const link = document.getElementById(id)!;
+    link.querySelector('[data-count]')!.textContent = String(count);
+    link.hidden = !show;
+  }
+
+  // When nothing is due, say when the next review is.
+  const nextDue = Math.min(
+    ...[...statuses].filter(([id, s]) => allIdSet.has(id) && s.dueAt !== undefined).map(([, s]) => s.dueAt!),
+  );
+  if (!due && Number.isFinite(nextDue)) {
+    const nextReview = document.getElementById('next-review')!;
+    const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(nextDue);
+    nextReview.textContent = `Nothing is due right now. Your next review is on ${date}.`;
+    nextReview.hidden = false;
+  }
+
+  // Stats summary.
+  const finished = runs.filter((r) => r.finishedAt).sort((a, b) => b.finishedAt! - a.finishedAt!);
+  if (finished.length) {
+    const scores = finished.map(scoreRun);
+    const passRate = Math.round((scores.filter((s) => s.passed).length / scores.length) * 100);
+    const avg = Math.round(scores.reduce((sum, s) => sum + s.percent, 0) / scores.length);
+    const masteredCount = allIds.filter(mastered).length;
+    const stats: [string, string][] = [
+      ['Last run', `${scores[0].percent}%`],
+      ['Average score', `${avg}%`],
+      [`Pass rate (${PASS_MARK}%+)`, `${passRate}%`],
+      ['Finished runs', String(finished.length)],
+      ['Mastered', `${masteredCount} / ${allIds.length}`],
+    ];
+    document.getElementById('stat-row')!.replaceChildren(
+      ...stats.map(([label, value]) => make('div', { className: 'stat' }, make('dt', {}, label), make('dd', { className: 'stat-value' }, value))),
+    );
+    document.getElementById('stats')!.hidden = false;
+  }
+
+  // Weakest topics: lowest share of correct answers, once a topic has enough answers to judge.
+  const MIN_ANSWERS = 5;
+  const correctById = new Map<string, boolean[]>();
+  for (const r of runs) for (const [id, a] of Object.entries(r.answers)) correctById.set(id, [...(correctById.get(id) ?? []), a.correct]);
+  const weakest = [...document.querySelectorAll<HTMLElement>('.topic-card')]
+    .map((card) => {
+      const ids = (card.querySelector<HTMLElement>('.topic-progress')!.dataset.ids ?? '').split(',');
+      const given = ids.flatMap((id) => correctById.get(id) ?? []);
+      return {
+        slug: card.querySelector<HTMLInputElement>('input[name="t"]')!.value,
+        title: card.querySelector('.topic-title')!.textContent ?? '',
+        answers: given.length,
+        accuracy: given.length ? Math.round((given.filter(Boolean).length / given.length) * 100) : 100,
+      };
+    })
+    .filter((t) => t.answers >= MIN_ANSWERS && t.accuracy < 90)
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, 3);
+  if (weakest.length && finished.length) {
+    document.getElementById('weakest-list')!.replaceChildren(
+      ...weakest.map((t) => {
+        const meter = make('span', { className: 'meter' }, make('span', { className: 'meter-fill is-low' }));
+        meter.setAttribute('aria-hidden', 'true');
+        (meter.firstChild as HTMLElement).style.width = `${t.accuracy}%`;
+        const link = make('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}&count=10`, textContent: 'Practice 10' });
+        link.setAttribute('aria-label', `Practice 10 questions: ${t.title}`);
+        return make(
+          'li',
+          { className: 'weak-row' },
+          make('div', { className: 'weak-info' }, make('span', { className: 'weak-name' }, t.title), make('span', { className: 'weak-meta' }, `${t.accuracy}% right · ${t.answers} answers`), meter),
+          link,
+        );
+      }),
+    );
+    document.getElementById('weakest')!.hidden = false;
+  }
+
+  // The start button names what will be quizzed.
+  const builderStart = document.getElementById('builder-start')!;
+  const topicBoxes = [...document.querySelectorAll<HTMLInputElement>('.builder input[name="t"]')];
+  const updateBuilderStart = () => {
+    const picked = topicBoxes.filter((box) => box.checked).length;
+    builderStart.textContent = `Start quiz: ${picked === 0 ? 'all topics' : picked === 1 ? '1 topic' : `${picked} topics`}`;
+  };
+  topicBoxes.forEach((box) => box.addEventListener('change', updateBuilderStart));
+  updateBuilderStart(); // checkboxes can be restored by the browser on Back
+
+  // Topic cards: mastered / new counts and a mastery bar.
+  document.querySelectorAll<HTMLElement>('.topic-progress').forEach((el) => {
+    const ids = (el.dataset.ids ?? '').split(',');
+    const done = ids.filter(mastered).length;
+    const fresh = ids.filter((id) => !statuses.has(id) && !known.has(id)).length;
+    if (fresh < ids.length) el.textContent = `${done}/${ids.length} mastered · ${fresh} new`;
+    const fill = el.closest('.topic-card')!.querySelector<HTMLElement>('.topic-meter-fill')!;
+    fill.style.width = `${(done / ids.length) * 100}%`;
+  });
+</script>
+
+<style>
+  .hero { padding-block: var(--space-12) var(--space-8); }
+  .hero h1 { font-size: clamp(2rem, 5vw, 3rem); }
+  .hero .lead { margin: var(--space-4) 0 0; max-width: 56ch; color: var(--muted); font-size: 1.0625rem; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-6); }
+  .hero-note { margin: var(--space-4) 0 0; color: var(--subtle); }
+  .wide-only { display: none; }
+  @media (min-width: 48rem) { .wide-only { display: inline; } }
+
+  .resume {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+    background: linear-gradient(135deg, var(--accent-soft), transparent 60%), var(--surface);
+    border-color: rgb(139 156 255 / 0.3);
+  }
+  .resume .eyebrow { margin: 0; color: var(--accent); }
+  .resume-title { font-size: 1.0625rem; margin-top: var(--space-1); }
+  .resume-text p:last-child { margin: var(--space-1) 0 0; }
+  .resume-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+  .weakest { margin-top: var(--space-4); padding: var(--space-2) var(--space-5); }
+  .weakest-title { font-size: 0.75rem; font-weight: 600; color: var(--muted); padding-top: var(--space-3); }
+  .weakest :global(.weak-row) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); }
+  /* Capped so the name, numbers and bar stay together on wide screens. */
+  .weakest :global(.weak-info) { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: var(--space-1) var(--space-4); flex: 1; min-width: 0; max-width: 40rem; }
+  .weakest :global(.weak-name) { font-size: 0.9rem; font-weight: 550; }
+  .weakest :global(.weak-meta) { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .weakest :global(.meter) { grid-column: 1 / -1; }
+  .weakest :global(.meter-fill.is-low) { background: var(--warn); }
+  @media (max-width: 40rem) {
+    .hero-actions > :global(*) { flex: 1 1 auto; }
+    .weakest :global(.weak-info) { grid-template-columns: 1fr; }
+  }
+
+  /* Quiz settings stay in view while you pick topics. */
+  .builder-bar {
+    position: sticky;
+    top: var(--sticky-top);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    margin-bottom: var(--space-4);
+    background: rgb(17 17 20 / 0.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .builder-bar .field { flex: 0 1 7rem; }
+  .builder-bar .field-wide { flex: 1 1 13rem; max-width: 16rem; }
+  .builder-start { margin-left: auto; min-width: 12rem; }
+  @media (max-width: 40rem) {
+    .builder-bar { position: static; }
+    .builder-start { width: 100%; }
+    .builder-bar .field-wide { max-width: none; }
+  }
+
+  .topic-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-3);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .topic-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+  }
+  .topic-card:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .topic-card:has(input:checked) { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
+  .topic-card:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .topic-label { display: flex; gap: var(--space-3); align-items: flex-start; cursor: pointer; }
+  /* The whole card toggles the checkbox; its links sit above this layer. */
+  .topic-label::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  .topic-label .checkbox { margin-top: 0.15rem; }
+  .topic-label .checkbox:focus-visible { outline: none; }
+  .topic-title { font-weight: 600; font-size: 0.9375rem; line-height: 1.35; letter-spacing: -0.01em; }
+  .topic-badge { align-self: flex-start; }
+  .topic-blurb {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    flex-grow: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .topic-blurb :global(code) { font-size: 0.8em; }
+  .topic-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-2); }
+  .topic-stats { display: grid; gap: var(--space-2); flex: 1; min-width: 0; }
+  .topic-progress { font-size: 0.75rem; color: var(--subtle); font-variant-numeric: tabular-nums; }
+  .topic-links { position: relative; z-index: 1; display: flex; gap: var(--space-1); }
+  .topic-links a {
+    font-size: 0.8125rem;
+    font-weight: 550;
+    color: var(--muted);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-sm);
+  }
+  .topic-links a:hover { color: var(--text); background: var(--surface-3); }
+  .topic-links a:last-child { color: var(--text); }
+</style>

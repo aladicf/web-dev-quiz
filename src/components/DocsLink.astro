@@ -1,0 +1,15 @@
+---
+import type { DocLink } from '../data/types';
+
+type Props = DocLink;
+
+const { title, url } = Astro.props;
+---
+
+<p class="docs-link">
+  Read more:{' '}<a href={url} target="_blank" rel="noopener noreferrer">{title}<span aria-hidden="true"> ↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+</p>
+
+<style>
+  .docs-link { margin: var(--space-2) 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>

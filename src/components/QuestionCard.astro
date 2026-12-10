@@ -1,0 +1,71 @@
+---
+import type { QuestionWithTopic } from '../data';
+import { inline } from '../lib/inline';
+import DocsLink from './DocsLink.astro';
+import Snippet from './Snippet.astro';
+
+interface Props {
+  question: QuestionWithTopic;
+}
+
+const { question: q } = Astro.props;
+const promptId = `prompt-${q.id}`;
+---
+
+<article class="question" data-id={q.id} data-topic={q.topic.slug} data-answer={q.answer} hidden>
+  <p class="question-topic muted">{q.topic.title}</p>
+  <h2 class="question-prompt" id={promptId} tabindex="-1" set:html={inline(q.prompt)} />
+  {q.snippet && <Snippet {...q.snippet} />}
+
+  <div class="reveal">
+    <p class="muted">Think of your answer first, then show the options.</p>
+    <button type="button" class="btn btn-primary reveal-options">Show options</button>
+  </div>
+
+  <div class="options" role="group" aria-labelledby={promptId}>
+    {q.options.map((option, i) => (
+      <button type="button" class="option" data-index={i}>
+        <span class="option-key" aria-hidden="true"></span>
+        <span class="option-text" set:html={inline(option.text)} />
+        <span class="option-status sr-only"></span>
+      </button>
+    ))}
+  </div>
+
+  <section class="feedback" tabindex="-1" aria-label="Answer feedback" hidden>
+    <p class="verdict"></p>
+    <div class="guess" hidden>
+      <button type="button" class="btn guess-toggle" aria-pressed="false" aria-describedby={`guess-note-${q.id}`}>I guessed this one</button>
+      <p class="muted" id={`guess-note-${q.id}`}>A guess still counts toward this score, but it does not count as mastered and the question comes back tomorrow.</p>
+    </div>
+
+    <div class="reasons">
+      {q.options.map((option, i) => (
+        <div class="reason" data-index={i}>
+          <p class="reason-label"></p>
+          <p class="reason-option" set:html={inline(option.text)} />
+          <p class="reason-why" set:html={inline(option.why)} />
+        </div>
+      ))}
+    </div>
+
+    <div class="explanation">
+      <h3>Go deeper</h3>
+      <p set:html={inline(q.explanation)} />
+      {q.example && <Snippet {...q.example} />}
+      <DocsLink {...q.docs} />
+    </div>
+
+    {q.sayIt && (
+      <div class="say-it">
+        <p class="say-it-label">In one sentence</p>
+        <p>“{q.sayIt}”</p>
+      </div>
+    )}
+
+    <details class="others">
+      <summary>Why the other options are wrong</summary>
+      <div class="others-list"></div>
+    </details>
+  </section>
+</article>

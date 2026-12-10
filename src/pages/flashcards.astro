@@ -1,0 +1,296 @@
+---
+import Base from '../layouts/Base.astro';
+import DocsLink from '../components/DocsLink.astro';
+import Select from '../components/Select.astro';
+import Snippet from '../components/Snippet.astro';
+import { topics } from '../data';
+import { flashcards } from '../data/flashcards';
+import { inline } from '../lib/inline';
+
+const OPEN = 'open';
+const openCount = flashcards.length;
+const total = openCount + topics.reduce((n, t) => n + t.questions.length, 0);
+const practiceUrl = (id: string) => `/quiz?ids=${encodeURIComponent(id)}&title=${encodeURIComponent('Single question')}`;
+---
+
+<Base title="Flashcards | Web Developer Quiz">
+  <header class="page-head">
+    <p class="eyebrow">{total} cards</p>
+    <h1>Flashcards</h1>
+    <p class="lead">
+      Every quiz question with its answer and explanation, plus {openCount} open questions to explain in your own words. Answer
+      each one in your head before you open it. Ticking “I know this” counts a question as mastered until you answer it in a quiz.
+    </p>
+  </header>
+
+  <div class="toolbar" role="search" aria-label="Filter flashcards">
+    <label class="field toolbar-search">
+      <span class="sr-only">Search</span>
+      <input class="input input-search" type="search" id="fc-search" placeholder="Search, e.g. closure, useMemo" autocomplete="off" />
+    </label>
+    <label class="field toolbar-topic">
+      <span class="sr-only">Topic</span>
+      <Select id="fc-topic">
+        <option value="">All topics</option>
+        <option value={OPEN}>Explain it yourself ({openCount})</option>
+        {topics.map((t) => <option value={t.slug}>{t.title} ({t.questions.length})</option>)}
+      </Select>
+    </label>
+    <label class="check-label">
+      <input class="switch" type="checkbox" id="fc-hide-known" />
+      Hide cards I know
+    </label>
+    <button class="btn btn-sm toolbar-toggle" type="button" id="fc-toggle">Open all</button>
+  </div>
+  <p class="summary" id="fc-summary" aria-live="polite"></p>
+  <p class="empty" id="fc-empty" hidden>No cards match. Try another search or topic.</p>
+
+  <section class="group" data-group={OPEN} aria-labelledby="g-open">
+    <div class="group-head">
+      <h2 id="g-open">Explain it yourself</h2>
+      <p>Open questions without options. Answer out loud or in writing first, then compare with the model answer.</p>
+    </div>
+    <ol class="cards">
+      {flashcards.map((card) => (
+        <li class="card" data-card-item={card.id}>
+          <div class="card-head">
+            <div>
+              <p class="card-topic">{card.topic}</p>
+              <p class="card-prompt" id={`p-${card.id}`}>{card.prompt}</p>
+            </div>
+            <label class="known">
+              <input class="checkbox" type="checkbox" data-card={card.id} aria-describedby={`p-${card.id}`} />
+              <span>I know this</span>
+            </label>
+          </div>
+          <details>
+            <summary>Show answer</summary>
+            <div class="card-body">
+              {card.answer.split(/\n\s*\n/).map((para) => <p>{para}</p>)}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  {topics.map((t) => (
+    <section class="group" data-group={t.slug} aria-labelledby={`g-${t.slug}`}>
+      <div class="group-head">
+        <h2 id={`g-${t.slug}`}>{t.title} <span class="group-count">{t.questions.length}</span></h2>
+        <p set:html={inline(t.blurb)} />
+      </div>
+      <ol class="cards">
+        {t.questions.map((q) => (
+          <li class="card" data-card-item={q.id}>
+            <div class="card-head">
+              <p class="card-prompt" id={`p-${q.id}`} set:html={inline(q.prompt)} />
+              <label class="known">
+                <input class="checkbox" type="checkbox" data-card={q.id} aria-describedby={`p-${q.id}`} />
+                <span>I know this</span>
+              </label>
+            </div>
+            {q.snippet && <Snippet {...q.snippet} />}
+            <details>
+              <summary>Show answer</summary>
+              <div class="card-body">
+                <p class="card-answer"><span class="label">Answer</span> <span set:html={inline(q.options[q.answer].text)} /></p>
+                <p set:html={inline(q.explanation)} />
+                {q.example && <Snippet {...q.example} />}
+                {q.sayIt && <p class="card-sayit"><span class="label">In one sentence</span> {q.sayIt}</p>}
+                <div class="card-foot">
+                  <DocsLink {...q.docs} />
+                  <a class="btn btn-sm" href={practiceUrl(q.id)}>Try it as a quiz question</a>
+                </div>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </section>
+  ))}
+</Base>
+
+<script>
+  import { loadKnown, saveKnown } from '../scripts/store';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const search = $<HTMLInputElement>('fc-search');
+  const topic = $<HTMLSelectElement>('fc-topic');
+  const hideKnown = $<HTMLInputElement>('fc-hide-known');
+  const toggle = $<HTMLButtonElement>('fc-toggle');
+  const groups = [...document.querySelectorAll<HTMLElement>('section.group')];
+  const cards = [...document.querySelectorAll<HTMLLIElement>('li[data-card-item]')].map((el) => ({
+    el,
+    group: el.closest<HTMLElement>('section.group')!.dataset.group!,
+    box: el.querySelector<HTMLInputElement>('input[data-card]')!,
+    details: el.querySelector('details')!,
+    text: el.textContent!.toLowerCase(),
+  }));
+
+  const save = () => saveKnown(cards.filter((c) => c.box.checked).map((c) => c.box.dataset.card!));
+
+  const visible = () => cards.filter((c) => !c.el.hidden);
+
+  function apply() {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    for (const c of cards) {
+      c.el.hidden =
+        (topic.value !== '' && c.group !== topic.value) ||
+        (hideKnown.checked && c.box.checked) ||
+        !words.every((w) => c.text.includes(w));
+    }
+    for (const g of groups) g.hidden = !g.querySelector('li[data-card-item]:not([hidden])');
+
+    const shown = visible();
+    const known = cards.filter((c) => c.box.checked).length;
+    $('fc-summary').textContent = `Showing ${shown.length} of ${cards.length} cards · you know ${known}.`;
+    $('fc-empty').hidden = shown.length > 0;
+    toggle.textContent = shown.length && shown.every((c) => c.details.open) ? 'Close all' : 'Open all';
+
+    const url = new URL(location.href);
+    if (topic.value) url.searchParams.set('topic', topic.value);
+    else url.searchParams.delete('topic');
+    history.replaceState(null, '', url);
+  }
+
+  const known = loadKnown();
+  for (const c of cards) {
+    c.box.checked = known.has(c.box.dataset.card!);
+    c.box.addEventListener('change', () => {
+      save();
+      apply();
+    });
+    c.details.addEventListener('toggle', () => {
+      const shown = visible();
+      toggle.textContent = shown.length && shown.every((s) => s.details.open) ? 'Close all' : 'Open all';
+    });
+  }
+
+  toggle.addEventListener('click', () => {
+    const shown = visible();
+    const open = !shown.every((c) => c.details.open);
+    for (const c of shown) c.details.open = open;
+    toggle.textContent = open ? 'Close all' : 'Open all';
+  });
+
+  const initialTopic = new URLSearchParams(location.search).get('topic');
+  if (initialTopic && [...topic.options].some((o) => o.value === initialTopic)) topic.value = initialTopic;
+
+  search.addEventListener('input', apply);
+  topic.addEventListener('change', apply);
+  hideKnown.addEventListener('change', apply);
+  apply();
+</script>
+
+<style>
+  .page-head { max-width: 48rem; margin-inline: auto; }
+
+  /* Filters stay in view while scrolling through the long list. */
+  .toolbar {
+    position: sticky;
+    top: var(--sticky-top);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: var(--space-3);
+    background: rgb(17 17 20 / 0.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .toolbar-search { flex: 2 1 14rem; }
+  .toolbar-topic { flex: 1 1 12rem; }
+  .toolbar-toggle { margin-left: auto; }
+  @media (max-width: 40rem) {
+    .toolbar { position: static; }
+  }
+  .summary { max-width: 48rem; margin: var(--space-3) auto 0; font-size: 0.8125rem; color: var(--subtle); font-variant-numeric: tabular-nums; }
+  .empty { max-width: 48rem; margin: var(--space-6) auto; padding: var(--space-10) var(--space-4); text-align: center; color: var(--muted); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
+
+  .group { max-width: 48rem; margin: var(--space-10) auto 0; }
+  .group-head { margin-bottom: var(--space-4); }
+  .group-head h2 { display: flex; align-items: center; gap: var(--space-2); }
+  .group-head p { margin: var(--space-1) 0 0; font-size: 0.875rem; color: var(--muted); max-width: 62ch; }
+  .group-count { font-size: 0.75rem; font-weight: 550; color: var(--muted); background: var(--surface-3); padding: 0.05rem 0.5rem; border-radius: 999px; letter-spacing: 0; }
+
+  .cards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+  .card {
+    padding: var(--space-4) var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    min-width: 0;
+    transition: border-color 150ms var(--ease);
+    /* Off-screen cards are not rendered until scrolled near, which keeps the long page fast. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 7rem;
+  }
+  .card:hover { border-color: var(--border-strong); }
+  .card:has(details[open]) { border-color: var(--border-strong); }
+  /* The prompt keeps at least ~16rem; on narrow screens the "I know this" pill wraps below it. */
+  .card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-4); }
+  .card-head > :first-child { flex: 1 1 16rem; min-width: 0; }
+  .card-topic { margin: 0 0 var(--space-1); font-size: 0.75rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); }
+  .card-prompt { font-weight: 550; font-size: 0.9375rem; line-height: 1.5; margin: 0; }
+  .card:has(input[data-card]:checked) .card-prompt { color: var(--muted); }
+
+  .known {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2rem;
+    padding: 0 0.7rem 0 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    color: var(--subtle);
+    cursor: pointer;
+    user-select: none;
+    transition: color 150ms var(--ease), border-color 150ms var(--ease), background-color 150ms var(--ease);
+  }
+  .known:hover { color: var(--text); border-color: var(--border-strong); }
+  .known .checkbox { width: 0.95rem; height: 0.95rem; border-radius: 50%; }
+  .known .checkbox::after { width: 0.5rem; height: 0.5rem; }
+  .known:has(:checked) { color: var(--correct); border-color: rgb(74 222 128 / 0.35); background: var(--correct-soft); }
+  .known .checkbox:checked { background: var(--correct); border-color: var(--correct); }
+
+  details { margin-top: var(--space-3); }
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2rem;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    color: var(--muted);
+    list-style: none;
+    user-select: none;
+  }
+  summary::before {
+    content: '';
+    width: 0.375rem;
+    height: 0.375rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 150ms var(--ease);
+  }
+  details[open] > summary::before { transform: rotate(45deg); }
+  summary:hover { color: var(--text); }
+  .card-body { margin-top: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+  .card-body p { margin: 0 0 var(--space-3); font-size: 0.9rem; color: #d4d4da; }
+  .label { display: block; font-size: 0.75rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); margin-bottom: var(--space-1); }
+  .card-answer { padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--correct-soft); border: 1px solid rgb(74 222 128 / 0.25); color: var(--text) !important; font-weight: 550; }
+  .card-answer .label { color: var(--correct); }
+  .card-sayit { padding: var(--space-3) var(--space-4); border-left: 2px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .card-sayit .label { color: var(--accent); }
+  .card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
+  .card-foot :global(.docs-link) { margin: 0; }
+</style>

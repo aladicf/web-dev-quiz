@@ -1,0 +1,11 @@
+---
+import { Code } from 'astro:components';
+import type { Snippet } from '../data/types';
+
+type Props = Snippet;
+const { code, lang = 'js' } = Astro.props;
+---
+
+<div class="snippet">
+  <Code code={code} lang={lang} theme="github-dark-default" />
+</div>

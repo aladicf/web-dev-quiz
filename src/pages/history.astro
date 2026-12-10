@@ -1,0 +1,486 @@
+---
+import Base from '../layouts/Base.astro';
+import Select from '../components/Select.astro';
+import { allQuestions, topics } from '../data';
+
+const questionMeta = allQuestions.map((q) => ({
+  id: q.id,
+  topic: q.topic.slug,
+  prompt: q.prompt.replace(/\*\*|`/g, ''),
+}));
+const topicMeta = topics.map((t) => ({ slug: t.slug, title: t.title }));
+---
+
+<Base title="History and stats | Web Developer Quiz">
+  <div id="history" data-questions={JSON.stringify(questionMeta)} data-topics={JSON.stringify(topicMeta)}>
+    <header class="page-head">
+      <h1>History and stats</h1>
+      <p class="lead">
+        Every run you start is saved in this browser. Open a run to see its results or step through its answers again.
+      </p>
+    </header>
+
+    <section aria-labelledby="summary-title">
+      <h2 id="summary-title" class="sr-only">Summary</h2>
+      <dl class="stats-grid" id="tiles"></dl>
+    </section>
+
+    <section class="section" id="in-progress-section" hidden aria-labelledby="in-progress-title">
+      <div class="section-head"><h2 id="in-progress-title">Unfinished runs</h2></div>
+      <ul class="rows panel" id="in-progress"></ul>
+    </section>
+
+    <section class="section" aria-labelledby="trend-title">
+      <div class="section-head">
+        <div>
+          <h2 id="trend-title">Score per run</h2>
+          <p id="trend-caption"></p>
+        </div>
+      </div>
+      <div class="panel chart-panel"><div class="chart" id="trend"></div></div>
+    </section>
+
+    <section class="section" aria-labelledby="runs-title">
+      <div class="section-head"><h2 id="runs-title">Finished runs</h2></div>
+      <div class="panel table-wrap" id="runs-wrap">
+        <table class="table runs-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Quiz</th>
+              <th scope="col">Score</th>
+              <th scope="col">Result</th>
+              <th scope="col">Answered</th>
+              <th scope="col">Time</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="runs-body"></tbody>
+        </table>
+      </div>
+      <p class="empty-note" id="runs-empty" hidden>No finished runs yet. <a href="/">Start a quiz</a>.</p>
+      <button class="btn btn-sm more" type="button" id="runs-more" hidden>Show all runs</button>
+    </section>
+
+    <section class="section" aria-labelledby="topics-title">
+      <div class="section-head">
+        <div>
+          <h2 id="topics-title">By topic</h2>
+          <p>Accuracy counts every answer you have given. Mastered means your latest answer to a question was correct, or, for a question you have not answered yet, that you ticked “I know this” on its flashcard.</p>
+        </div>
+      </div>
+      <div class="panel table-wrap">
+        <table class="table topics-table">
+          <thead>
+            <tr>
+              <th scope="col">Topic</th>
+              <th scope="col">Accuracy</th>
+              <th scope="col">Answered</th>
+              <th scope="col">Mastered</th>
+              <th scope="col"><span class="sr-only">Practice</span></th>
+            </tr>
+          </thead>
+          <tbody id="topics-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="hardest-title" id="hardest-section" hidden>
+      <div class="section-head">
+        <h2 id="hardest-title">Most missed questions</h2>
+        <a class="btn btn-primary btn-sm" id="hardest-practice" href="/quiz">Practice these</a>
+      </div>
+      <ol class="rows panel question-list" id="hardest"></ol>
+    </section>
+
+    <section class="section" aria-labelledby="bank-title">
+      <div class="section-head">
+        <div>
+          <h2 id="bank-title">Question bank</h2>
+          <p>See which questions you have not answered yet, got wrong last time, or already know.</p>
+        </div>
+      </div>
+      <div class="filters">
+        <label class="field">
+          <span class="field-label">Topic</span>
+          <Select id="filter-topic">
+            <option value="">All topics</option>
+            {topics.map((t) => <option value={t.slug}>{t.title}</option>)}
+          </Select>
+        </label>
+        <label class="field">
+          <span class="field-label">Status</span>
+          <Select id="filter-status">
+            <option value="">Any status</option>
+            <option value="unseen">Never answered</option>
+            <option value="wrong">Last answer wrong</option>
+            <option value="right">Last answer right</option>
+          </Select>
+        </label>
+        <a class="btn btn-primary" id="bank-practice" href="/quiz">Practice these</a>
+      </div>
+      <p class="bank-count" id="bank-count" aria-live="polite"></p>
+      <ol class="rows panel question-list" id="bank"></ol>
+      <button class="btn btn-sm more" type="button" id="bank-more" hidden>Show all</button>
+    </section>
+
+    <section class="section danger panel" id="reset" aria-labelledby="danger-title">
+      <h2 id="danger-title">Clear history</h2>
+      <p class="danger-lead">
+        Everything is stored only in this browser. To remove a single run, use its Delete button above. Clearing cannot be undone.
+      </p>
+      <ul class="reset-options">
+        <li>
+          <div>
+            <p class="reset-name">Quiz history</p>
+            <p class="reset-note">Every run, your scores and stats, mastery from quizzes, and the review schedule.</p>
+          </div>
+          <button class="btn btn-danger btn-sm" type="button" id="clear-runs">Clear quiz history</button>
+        </li>
+        <li>
+          <div>
+            <p class="reset-name">Flashcard ticks</p>
+            <p class="reset-note">Unticks every “I know this” card.</p>
+          </div>
+          <button class="btn btn-danger btn-sm" type="button" id="clear-known">Clear flashcard ticks</button>
+        </li>
+        <li>
+          <div>
+            <p class="reset-name">Everything</p>
+            <p class="reset-note">Both of the above. The quiz starts over as if you had never used it.</p>
+          </div>
+          <button class="btn btn-danger btn-sm" type="button" id="clear-all">Clear everything</button>
+        </li>
+      </ul>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { PASS_MARK, clearKnown, clearRuns, deleteRun, formatDate, formatDuration, isDue, isMastered, loadKnown, loadRuns, questionStatuses, scoreRun, type Run } from '../scripts/store';
+
+  interface QuestionMeta { id: string; topic: string; prompt: string }
+  interface TopicMeta { slug: string; title: string }
+
+  const root = document.getElementById('history')!;
+  const questions: QuestionMeta[] = JSON.parse(root.dataset.questions ?? '[]');
+  const topics: TopicMeta[] = JSON.parse(root.dataset.topics ?? '[]');
+  const topicTitle = Object.fromEntries(topics.map((t) => [t.slug, t.title]));
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  const practiceUrl = (ids: string[], title: string) => `/quiz?ids=${ids.join(',')}&title=${encodeURIComponent(title)}`;
+
+  const runs = loadRuns();
+  const finished = runs.filter((r) => r.finishedAt).sort((a, b) => b.finishedAt! - a.finishedAt!);
+  const unfinished = runs.filter((r) => !r.finishedAt).sort((a, b) => b.updatedAt - a.updatedAt);
+  const statuses = questionStatuses(runs);
+  const known = loadKnown();
+
+  // --- Summary tiles ---------------------------------------------------------
+  const allAnswers = runs.flatMap((r) => Object.values(r.answers));
+  const accuracy = allAnswers.length ? Math.round((allAnswers.filter((a) => a.correct).length / allAnswers.length) * 100) : null;
+  const passed = finished.filter((r) => scoreRun(r).passed).length;
+  const mastered = questions.filter((q) => isMastered(q.id, statuses, known)).length;
+  const due = questions.filter((q) => isDue(statuses.get(q.id))).length;
+  const nextDue = Math.min(...questions.map((q) => statuses.get(q.id)?.dueAt ?? Infinity));
+  const dueNote = due
+    ? 'Start a review from the home page'
+    : Number.isFinite(nextDue)
+      ? `Next review: ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(nextDue)}`
+      : 'Wrong answers come back after 1, 3 and 7 days';
+  const tiles: [string, string, string][] = [
+    ['Finished runs', String(finished.length), unfinished.length ? `${unfinished.length} unfinished` : ''],
+    ['Pass rate', finished.length ? `${Math.round((passed / finished.length) * 100)}%` : '–', finished.length ? `${passed} of ${finished.length} runs at ${PASS_MARK}% or more` : `Pass mark is ${PASS_MARK}%`],
+    ['Answer accuracy', accuracy === null ? '–' : `${accuracy}%`, `${allAnswers.length} answers given`],
+    ['Questions answered', `${statuses.size} / ${questions.length}`, `${questions.length - statuses.size} never answered`],
+    ['Mastered', `${mastered} / ${questions.length}`, 'latest answer correct, or marked as known'],
+    ['Due for review', String(due), dueNote],
+  ];
+  $('tiles').replaceChildren(
+    ...tiles.map(([label, value, note]) =>
+      el('div', { className: 'stat' }, el('dt', {}, label), el('dd', { className: 'stat-value' }, value), el('dd', { className: 'stat-note' }, note)),
+    ),
+  );
+
+  // --- Unfinished runs -------------------------------------------------------
+  if (unfinished.length) {
+    $('in-progress-section').hidden = false;
+    $('in-progress').replaceChildren(
+      ...unfinished.map((run) => {
+        const s = scoreRun(run);
+        const remove = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: 'Delete' });
+        remove.addEventListener('click', () => confirmDelete(run));
+        return el(
+          'li',
+          { className: 'row' },
+          el('div', { className: 'row-main' }, el('p', { className: 'row-title' }, run.title), el('p', { className: 'row-meta' }, `Started ${formatDate(run.startedAt)} · ${s.answered} of ${s.total} answered · ${s.correct} correct`)),
+          el('div', { className: 'row-actions' }, remove, el('a', { className: 'btn btn-primary btn-sm', href: `/quiz?run=${run.id}`, textContent: 'Resume' })),
+        );
+      }),
+    );
+  }
+
+  function confirmDelete(run: Run) {
+    if (confirm(`Delete the run "${run.title}" from ${formatDate(run.startedAt)}?`)) {
+      deleteRun(run.id);
+      location.reload();
+    }
+  }
+
+  // --- Trend chart -----------------------------------------------------------
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag: string, attrs: Record<string, string | number>) => {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    return node;
+  };
+  const trendRuns = finished.slice(0, 30).reverse(); // oldest to newest, left to right
+
+  function drawTrend() {
+    const box = $('trend');
+    if (!trendRuns.length) {
+      box.replaceChildren(el('p', { className: 'chart-empty' }, 'Finish a quiz to see your scores here.'));
+      $('trend-caption').textContent = '';
+      return;
+    }
+    $('trend-caption').textContent = `Your last ${trendRuns.length} finished run${trendRuns.length === 1 ? '' : 's'}, oldest on the left. The dashed line is the ${PASS_MARK}% pass mark. Hover a bar for details; the table below has the same data.`;
+
+    const width = Math.max(box.clientWidth, 200); // a 320px phone leaves ~240px for the chart
+    const height = 220;
+    const m = { top: 12, right: 36, bottom: 24, left: 36 }; // the right margin holds the "Pass" label, clear of the bars
+    const plotW = width - m.left - m.right;
+    const plotH = height - m.top - m.bottom;
+    const y = (pct: number) => m.top + plotH - (pct / 100) * plotH;
+    const slot = plotW / trendRuns.length;
+    const barW = Math.max(4, Math.min(28, slot - 2)); // at least a 2px gap between bars
+
+    const svg = svgEl('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `Bar chart of scores for your last ${trendRuns.length} finished runs` });
+    for (const tick of [0, 25, 50, 75, 100]) {
+      svg.append(svgEl('line', { x1: m.left, x2: width - m.right, y1: y(tick), y2: y(tick), class: 'grid' }));
+      const label = svgEl('text', { x: m.left - 6, y: y(tick) + 4, 'text-anchor': 'end', class: 'axis' });
+      label.textContent = `${tick}%`;
+      svg.append(label);
+    }
+    trendRuns.forEach((run, i) => {
+      const s = scoreRun(run);
+      const cx = m.left + slot * i + slot / 2;
+      const x = cx - barW / 2;
+      const top = y(s.percent);
+      const base = y(0);
+      const r = Math.min(4, barW / 2, base - top);
+      const group = svgEl('g', { class: 'bar' });
+      const title = svgEl('title', {});
+      title.textContent = `${run.title}\n${formatDate(run.finishedAt!)}\n${s.correct} of ${s.total} correct (${s.percent}%), ${s.passed ? 'passed' : 'below pass mark'}`;
+      group.append(title, svgEl('rect', { x: m.left + slot * i, y: m.top, width: slot, height: plotH, class: 'hit' }));
+      if (s.percent > 0) {
+        group.append(svgEl('path', {
+          class: 'bar-fill',
+          d: `M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${base} Z`,
+        }));
+      }
+      svg.append(group);
+    });
+    svg.append(svgEl('line', { x1: m.left, x2: width - m.right, y1: y(PASS_MARK), y2: y(PASS_MARK), class: 'pass-line' }));
+    const passLabel = svgEl('text', { x: width - m.right + 6, y: y(PASS_MARK) + 4, class: 'axis pass-label' });
+    passLabel.textContent = 'Pass';
+    svg.append(passLabel);
+    const older = svgEl('text', { x: m.left, y: height - 6, class: 'axis' });
+    older.textContent = 'Older';
+    const newer = svgEl('text', { x: width - m.right, y: height - 6, 'text-anchor': 'end', class: 'axis' });
+    newer.textContent = 'Newest';
+    svg.append(older, newer);
+    box.replaceChildren(svg);
+  }
+  drawTrend();
+  new ResizeObserver(() => drawTrend()).observe($('trend'));
+
+  // --- Finished runs table ---------------------------------------------------
+  const RUNS_PAGE = 20;
+  function drawRuns(limit: number) {
+    $('runs-empty').hidden = finished.length > 0;
+    $('runs-wrap').hidden = finished.length === 0;
+    $('runs-more').hidden = finished.length <= limit;
+    $('runs-body').replaceChildren(
+      ...finished.slice(0, limit).map((run) => {
+        const s = scoreRun(run);
+        const remove = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: 'Delete' });
+        remove.addEventListener('click', () => confirmDelete(run));
+        return el(
+          'tr',
+          {},
+          el('td', { className: 'nowrap' }, formatDate(run.finishedAt!)),
+          el('td', {}, el('a', { href: `/quiz?run=${run.id}`, textContent: run.title })),
+          el('td', { className: 'nowrap num' }, el('strong', {}, `${s.percent}%`), ` (${s.correct}/${s.total})`),
+          el('td', {}, el('span', { className: `pass-badge ${s.passed ? 'is-pass' : 'is-fail'}`, textContent: s.passed ? '✓ Pass' : '✗ Below' })),
+          el('td', { className: 'num' }, `${s.answered}/${s.total}`),
+          el('td', { className: 'nowrap num' }, formatDuration(run.finishedAt! - run.startedAt)),
+          el('td', { className: 'nowrap row-end' }, el('a', { className: 'btn btn-sm', href: `/quiz?run=${run.id}`, textContent: 'Open' }), ' ', remove),
+        );
+      }),
+    );
+  }
+  drawRuns(RUNS_PAGE);
+  $('runs-more').addEventListener('click', () => drawRuns(finished.length));
+
+  // --- Topics ----------------------------------------------------------------
+  const answersByQuestion = new Map<string, boolean[]>();
+  for (const r of runs) for (const [id, a] of Object.entries(r.answers)) {
+    answersByQuestion.set(id, [...(answersByQuestion.get(id) ?? []), a.correct]);
+  }
+  $('topics-body').replaceChildren(
+    ...topics.map((t) => {
+      const ids = questions.filter((q) => q.topic === t.slug).map((q) => q.id);
+      const given = ids.flatMap((id) => answersByQuestion.get(id) ?? []);
+      const acc = given.length ? Math.round((given.filter(Boolean).length / given.length) * 100) : null;
+      const answered = ids.filter((id) => statuses.has(id)).length;
+      const masteredCount = ids.filter((id) => isMastered(id, statuses, known)).length;
+      const unseen = ids.filter((id) => !statuses.has(id) && !known.has(id)).length;
+      const missed = ids.filter((id) => statuses.get(id)?.lastCorrect === false).length;
+      const meter = el('span', { className: 'meter' }, el('span', { className: 'meter-fill' }));
+      meter.setAttribute('aria-hidden', 'true');
+      (meter.firstChild as HTMLElement).style.width = `${acc ?? 0}%`;
+      const actions = el('td', { className: 'nowrap row-end' });
+      if (unseen) actions.append(el('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}&mode=unseen`, textContent: `New (${unseen})` }));
+      if (missed) actions.append(unseen ? ' ' : '', el('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}&mode=missed`, textContent: `Missed (${missed})` }));
+      if (!unseen && !missed) actions.append(el('a', { className: 'btn btn-sm', href: `/quiz?t=${t.slug}`, textContent: 'Retake' }));
+      return el(
+        'tr',
+        {},
+        el('th', { scope: 'row' }, t.title),
+        el('td', { className: 'nowrap num' }, el('span', { className: 'acc' }, acc === null ? el('span', { className: 'muted' }, '–') : `${acc}%`, acc === null ? '' : meter)),
+        el('td', { className: 'num' }, `${answered}/${ids.length}`),
+        el('td', { className: 'num' }, `${masteredCount}/${ids.length}`),
+        actions,
+      );
+    }),
+  );
+
+  // --- Question rows (shared by "most missed" and the bank) -------------------
+  function questionRow(q: QuestionMeta, extra = '') {
+    const s = statuses.get(q.id);
+    const [cls, text] = !s
+      ? known.has(q.id) ? ['state-correct', '✓ Marked as known'] : ['', 'Never answered']
+      : s.lastCorrect ? ['state-correct', s.lastGuessed ? '✓ Right, but guessed' : '✓ Last answer right'] : ['state-wrong', '✗ Last answer wrong'];
+    return el(
+      'li',
+      { className: 'row question-row' },
+      el('div', { className: 'row-main' }, el('p', { className: 'row-title' }, q.prompt), el('p', { className: 'row-meta' }, topicTitle[q.topic] ?? q.topic, s ? ` · ${s.correct} of ${s.attempts} correct` : '', isDue(s) ? ' · due for review' : '', extra)),
+      el('div', { className: 'row-actions' }, el('span', { className: `chip ${cls}`, textContent: text }), el('a', { className: 'btn btn-sm', href: practiceUrl([q.id], 'Single question'), textContent: 'Practice' })),
+    );
+  }
+
+  // --- Most missed -------------------------------------------------------------
+  const hardest = questions
+    .map((q) => ({ q, s: statuses.get(q.id) }))
+    .filter(({ s }) => s && s.attempts > s.correct)
+    .sort((a, b) => (b.s!.attempts - b.s!.correct) - (a.s!.attempts - a.s!.correct) || a.s!.correct / a.s!.attempts - b.s!.correct / b.s!.attempts)
+    .slice(0, 10);
+  if (hardest.length) {
+    $('hardest-section').hidden = false;
+    $('hardest').replaceChildren(...hardest.map(({ q, s }) => questionRow(q, ` · wrong ${s!.attempts - s!.correct}×`)));
+    $<HTMLAnchorElement>('hardest-practice').href = practiceUrl(hardest.map(({ q }) => q.id), 'Most missed questions');
+  }
+
+  // --- Question bank ---------------------------------------------------------
+  const filterTopic = $<HTMLSelectElement>('filter-topic');
+  const filterStatus = $<HTMLSelectElement>('filter-status');
+  const BANK_LIMIT = 25;
+  let bankLimit = BANK_LIMIT;
+  function drawBank() {
+    const shown = questions.filter((q) => {
+      const s = statuses.get(q.id);
+      if (filterTopic.value && q.topic !== filterTopic.value) return false;
+      if (filterStatus.value === 'unseen') return !s;
+      if (filterStatus.value === 'wrong') return s && !s.lastCorrect;
+      if (filterStatus.value === 'right') return s?.lastCorrect;
+      return true;
+    });
+    $('bank-count').textContent = `${shown.length} question${shown.length === 1 ? '' : 's'}`;
+    const practice = $<HTMLAnchorElement>('bank-practice');
+    practice.hidden = shown.length === 0;
+    practice.textContent = `Practice these ${shown.length}`;
+    const label = [filterStatus.selectedOptions[0].text, filterTopic.value ? topicTitle[filterTopic.value] : ''].filter(Boolean).join(': ');
+    practice.href = practiceUrl(shown.map((q) => q.id), label === 'Any status' ? 'Question bank' : label);
+    $('bank').replaceChildren(...shown.slice(0, bankLimit).map((q) => questionRow(q)));
+    const more = $('bank-more');
+    more.hidden = shown.length <= bankLimit;
+    more.textContent = `Show all ${shown.length}`;
+  }
+  const resetBank = () => { bankLimit = BANK_LIMIT; drawBank(); };
+  filterTopic.addEventListener('change', resetBank);
+  filterStatus.addEventListener('change', resetBank);
+  $('bank-more').addEventListener('click', () => { bankLimit = Infinity; drawBank(); });
+  drawBank();
+
+  const resets: [string, string, () => void][] = [
+    ['clear-runs', 'Delete every quiz run, score and review schedule in this browser? This cannot be undone.', clearRuns],
+    ['clear-known', 'Untick every "I know this" flashcard? This cannot be undone.', clearKnown],
+    ['clear-all', 'Delete all quiz history and flashcard ticks in this browser? This cannot be undone.', () => { clearRuns(); clearKnown(); }],
+  ];
+  // The sections above are filled in by this script, so jump to the reset section again once they are.
+  if (location.hash === '#reset') $('reset').scrollIntoView();
+
+  for (const [id, question, clear] of resets) {
+    $(id).addEventListener('click', () => {
+      if (!confirm(question)) return;
+      clear();
+      location.reload();
+    });
+  }
+</script>
+
+<style>
+  .page-head { padding-bottom: var(--space-6); }
+
+  .stats-grid :global(.stat-note:empty) { display: none; }
+
+  .chart-panel { padding: var(--space-4) var(--space-4) var(--space-2); }
+  .chart { overflow: hidden; }
+  .chart :global(.chart-empty) { margin: 0; padding: var(--space-8) 0; text-align: center; color: var(--subtle); font-size: 0.875rem; }
+  .chart :global(.grid) { stroke: var(--border); stroke-width: 1; }
+  .chart :global(.axis) { fill: var(--subtle); font-size: 11px; font-family: var(--font-body); }
+  .chart :global(.bar-fill) { fill: var(--accent); transition: fill 120ms var(--ease); }
+  .chart :global(.hit) { fill: transparent; }
+  .chart :global(.bar:hover .bar-fill) { fill: #b4bfff; }
+  .chart :global(.pass-line) { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+  .chart :global(.pass-label) { fill: var(--muted); font-weight: 600; }
+
+  /* Rows (unfinished runs and question lists) */
+  .rows :global(.row) { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-5); }
+  .rows :global(.row-main) { flex: 1 1 18rem; min-width: 0; }
+  .rows :global(p) { margin: 0; }
+  .rows :global(.row-title) { font-size: 0.9rem; font-weight: 550; }
+  .rows :global(.row-meta) { font-size: 0.8rem; color: var(--subtle); margin-top: 0.15rem; }
+  :global(.row-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+  .table-wrap { max-height: none; }
+  .runs-table :global(td a:not(.btn)) { color: var(--text); text-decoration: none; font-weight: 550; }
+  .runs-table :global(td a:not(.btn):hover) { color: var(--accent); }
+  .table :global(.row-end) { text-align: right; }
+  /* Keep names readable on phones; the table scrolls sideways instead. */
+  .runs-table :global(td:nth-child(2)),
+  .topics-table :global(th[scope='row']) { min-width: 13rem; }
+  .table :global(strong) { font-weight: 600; }
+  .topics-table :global(.acc) { display: inline-flex; align-items: center; gap: var(--space-3); }
+  .topics-table :global(.meter) { display: inline-block; width: 4.5rem; }
+  .empty-note { margin: 0; padding: var(--space-6); text-align: center; color: var(--subtle); font-size: 0.875rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
+  .more { margin-top: var(--space-3); }
+
+  .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .filters .field { flex: 1 1 12rem; max-width: 18rem; }
+  .bank-count { margin: 0 0 var(--space-3); font-size: 0.8125rem; color: var(--subtle); }
+
+  .danger { padding: var(--space-6); border-color: rgb(248 113 113 / 0.25); }
+  .danger h2 { color: var(--wrong); }
+  .danger-lead { margin: var(--space-2) 0 var(--space-4); font-size: 0.875rem; color: var(--muted); }
+  .reset-options { list-style: none; padding: 0; margin: 0; }
+  .reset-options li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-block: var(--space-3); }
+  .reset-options li + li { border-top: 1px solid var(--border); }
+  .reset-options p { margin: 0; }
+  .reset-name { font-size: 0.9rem; font-weight: 550; }
+  .reset-note { font-size: 0.8rem; color: var(--subtle); }
+</style>

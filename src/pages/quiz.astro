@@ -1,0 +1,335 @@
+---
+import Base from '../layouts/Base.astro';
+import QuestionCard from '../components/QuestionCard.astro';
+import { allQuestions, topics } from '../data';
+
+// Every question is rendered once on the server (code highlighting happens at build time).
+// The client script creates a run from the URL (?t=topic&count=20, ?mode=missed|unseen|due, ?ids=a,b),
+// saves it, and switches the URL to ?run=<id> so a reload resumes the same run.
+const topicTitles = Object.fromEntries(topics.map((t) => [t.slug, t.title]));
+---
+
+<Base title="Quiz | Web Developer Quiz">
+  <div id="quiz" class="narrow" data-topic-titles={JSON.stringify(topicTitles)}>
+    <noscript>
+      <p>This quiz needs JavaScript to check your answers. Please enable it and reload the page.</p>
+    </noscript>
+
+    <div id="empty" class="empty-state" hidden>
+      <h1>Nothing to show</h1>
+      <p id="empty-message" class="muted"></p>
+      <div class="results-actions">
+        <a class="btn btn-primary" href="/">Choose topics</a>
+        <a class="btn" href="/history">History and stats</a>
+      </div>
+    </div>
+
+    <div id="player" hidden>
+      <div class="quiz-header">
+        <div class="quiz-header-row">
+          <h1 class="quiz-title" id="quiz-title"></h1>
+          <span class="quiz-score" id="quiz-score"></span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-label="Questions answered" aria-valuemin="0" id="progress">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <p class="quiz-position" id="quiz-position"></p>
+      </div>
+
+      <details class="overview" id="overview" open>
+        <summary id="overview-summary">Overview</summary>
+        <ol class="overview-grid" id="overview-grid" aria-label="Jump to a question"></ol>
+        <p class="overview-legend">
+          <span class="legend-chip state-correct" aria-hidden="true">✓</span> correct
+          <span class="legend-chip state-wrong" aria-hidden="true">✗</span> wrong
+          <span class="legend-chip" aria-hidden="true"></span> not answered yet
+        </p>
+      </details>
+
+      <label class="check-label think-toggle">
+        <input class="switch" type="checkbox" id="think-first" />
+        Think first: hide the options until I have an answer in mind
+      </label>
+
+      <div class="questions">
+        {allQuestions.map((q) => <QuestionCard question={q} />)}
+      </div>
+
+      <div class="quiz-nav">
+        <button class="btn" type="button" id="prev">← Previous</button>
+        <div class="quiz-nav-right">
+          <button class="btn" type="button" id="finish">Finish quiz</button>
+          <button class="btn" type="button" id="next">Next →</button>
+          <button class="btn btn-primary" type="button" id="to-results" hidden>Back to results</button>
+        </div>
+      </div>
+      <p class="hint">
+        <kbd>1</kbd>–<kbd>4</kbd> or <kbd>A</kbd>–<kbd>D</kbd> answer · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Enter</kbd> next (or show the options in Think first mode) · <kbd>G</kbd> mark a right answer as a guess
+      </p>
+    </div>
+
+    <section id="results" class="results" hidden aria-labelledby="results-title">
+      <h1 id="results-title" tabindex="-1">Quiz results</h1>
+      <p class="muted results-run" id="results-run"></p>
+      <div class="results-hero panel">
+        <div class="results-score-row">
+          <p class="results-score" id="results-score"></p>
+          <span class="pass-badge" id="results-badge"></span>
+        </div>
+        <ul class="results-facts" id="results-facts"></ul>
+        <p class="results-message" id="results-message"></p>
+      </div>
+
+      <div class="results-actions">
+        <button class="btn btn-primary" type="button" id="review-answers">Review all answers</button>
+        <a class="btn" id="retry-missed" href="/quiz">Retry missed</a>
+        <a class="btn" id="retake-same" href="/quiz">Retake these questions</a>
+        <a class="btn" id="retake-new" href="/quiz">New questions, same topics</a>
+        <a class="btn btn-ghost" href="/history">History and stats</a>
+      </div>
+
+      <h2 class="results-h2">By topic</h2>
+      <ul class="results-topics panel" id="results-topics"></ul>
+
+      <div id="missed-review" hidden>
+        <h2 class="results-h2" id="missed-title">Missed and skipped</h2>
+        <ol class="missed-list" id="missed-list"></ol>
+      </div>
+    </section>
+
+    <dialog id="finish-dialog" aria-labelledby="finish-dialog-title">
+      <h2 id="finish-dialog-title">Finish with unanswered questions?</h2>
+      <p id="finish-dialog-text"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-primary" type="button" id="dialog-goto">Go to first unanswered</button>
+        <button class="btn" type="button" id="dialog-finish">Finish anyway</button>
+        <button class="btn btn-ghost" type="button" id="dialog-cancel">Keep going</button>
+      </div>
+    </dialog>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/quiz';
+</script>
+
+<style is:global>
+  #quiz { padding-top: var(--space-6); }
+  .empty-state { padding-block: var(--space-12); }
+  .empty-state p { margin: var(--space-3) 0 0; }
+
+  /* --- Header with progress ------------------------------------------------------- */
+  .quiz-header {
+    position: sticky;
+    top: var(--sticky-top);
+    z-index: 10;
+    margin-inline: calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+    background: rgb(9 9 11 / 0.85);
+    backdrop-filter: blur(12px);
+  }
+  .quiz-header-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
+  .quiz-title { margin: 0; font-weight: 600; font-size: 0.9375rem; line-height: 1.5; letter-spacing: -0.01em; }
+  .quiz-score { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .quiz-position { margin: var(--space-2) 0 0; font-size: 0.75rem; color: var(--subtle); font-variant-numeric: tabular-nums; }
+  .progress-track { height: 0.25rem; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width 300ms var(--ease); }
+
+  /* --- Overview grid -------------------------------------------------------------- */
+  .overview { margin: var(--space-2) 0 var(--space-4); }
+  .overview summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.25rem;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    color: var(--muted);
+    list-style: none;
+  }
+  .overview summary::before {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 150ms var(--ease);
+  }
+  .overview[open] summary::before { transform: rotate(45deg); }
+  .overview summary:hover { color: var(--text); }
+  .overview-grid { display: flex; flex-wrap: wrap; gap: 0.375rem; list-style: none; padding: 0; margin: var(--space-2) 0; }
+  .overview-grid button, .legend-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--border-strong);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: border-color 120ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease);
+  }
+  .overview-grid button:hover { border-color: var(--muted); color: var(--text); }
+  .overview-grid .state-correct, .legend-chip.state-correct { border-style: solid; border-color: rgb(74 222 128 / 0.35); background: var(--correct-soft); color: var(--correct); }
+  .overview-grid .state-wrong, .legend-chip.state-wrong { border-style: solid; border-color: rgb(248 113 113 / 0.35); background: var(--wrong-soft); color: var(--wrong); }
+  .overview-grid [aria-current='step'] { border-style: solid; border-color: var(--text); color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  .overview-legend { font-size: 0.75rem; color: var(--subtle); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+  .legend-chip { min-width: 1.25rem; height: 1.25rem; padding: 0; font-size: 0.6875rem; cursor: default; margin-left: var(--space-2); border-radius: 0.3rem; }
+  .legend-chip:first-child { margin-left: 0; }
+
+  .think-toggle { margin-bottom: var(--space-4); }
+
+  /* --- Question ------------------------------------------------------------------- */
+  .question {
+    padding: var(--space-6);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  @media (max-width: 40rem) {
+    .question { padding: var(--space-4); }
+  }
+  .question-topic { margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle); }
+  .question-prompt { font-size: clamp(1.15rem, 3vw, 1.375rem); font-weight: 600; letter-spacing: -0.015em; line-height: 1.35; margin: var(--space-2) 0 var(--space-5); }
+  .question-prompt:focus { outline: none; }
+
+  .options { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; }
+  /* Think first: an unanswered question shows a "Show options" button instead of its options. */
+  .reveal { display: none; margin: var(--space-4) 0 0; padding: var(--space-6); text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+  .reveal p { margin: 0 0 var(--space-4); font-size: 0.875rem; }
+  #quiz.think-first article:not([data-answered]):not([data-revealed]) .reveal { display: block; }
+  #quiz.think-first article:not([data-answered]):not([data-revealed]) .options { display: none; }
+  .option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3rem;
+    padding: var(--space-3) var(--space-4);
+    text-align: left;
+    font: inherit;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: border-color 150ms var(--ease), background-color 150ms var(--ease), opacity 150ms var(--ease);
+  }
+  .option:hover:not([aria-disabled='true']) { border-color: #4a4a54; background: var(--surface-3); }
+  .option[aria-disabled='true'] { cursor: default; }
+  .option-key {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: 0.05rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+  }
+  .option-text { padding-top: 0.05rem; }
+  .option.is-correct { border-color: rgb(74 222 128 / 0.5); background: var(--correct-soft); }
+  .option.is-correct .option-key { background: var(--correct); border-color: var(--correct); color: var(--primary-ink); }
+  .option.is-wrong { border-color: rgb(248 113 113 / 0.5); background: var(--wrong-soft); }
+  .option.is-wrong .option-key { background: var(--wrong); border-color: var(--wrong); color: var(--primary-ink); }
+  .option.is-dimmed { opacity: 0.6; } /* still readable: the text stays above 4.5:1 */
+
+  /* --- Feedback ------------------------------------------------------------------- */
+  .feedback {
+    scroll-margin-top: calc(var(--sticky-top) + 7rem);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--border);
+  }
+  .feedback:focus { outline: none; }
+  .feedback:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-sm); }
+  .verdict { margin: 0 0 var(--space-4); font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.01em; }
+  .verdict.is-correct { color: var(--correct); }
+  .verdict.is-wrong { color: var(--wrong); }
+  .verdict.is-skipped { color: var(--muted); }
+  .guess { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-4); }
+  .guess p { margin: 0; font-size: 0.8125rem; color: var(--subtle); flex: 1 1 16rem; }
+  .guess-toggle { min-height: 2rem; padding: 0 var(--space-3); font-size: 0.8125rem; }
+  .guess-toggle[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .guess-toggle[aria-pressed='true']::before { content: '✓'; }
+
+  .reason { padding: var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); margin-bottom: var(--space-2); }
+  .reason p { margin: 0; font-size: 0.9rem; }
+  .reason-label { font-size: 0.75rem !important; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); }
+  .reason-option { font-weight: 600; margin-block: var(--space-1) !important; }
+  .reason-why { color: var(--muted); }
+  .reason.is-correct { border-color: rgb(74 222 128 / 0.3); background: var(--correct-soft); }
+  .reason.is-correct .reason-label { color: var(--correct); }
+  .reason.is-wrong { border-color: rgb(248 113 113 / 0.3); background: var(--wrong-soft); }
+  .reason.is-wrong .reason-label { color: var(--wrong); }
+
+  .explanation h3 { margin: var(--space-6) 0 var(--space-2); font-size: 0.75rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); }
+  .explanation p { margin: 0; font-size: 0.9375rem; color: #d4d4da; }
+  .say-it { margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border-left: 2px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .say-it p { margin: 0; font-size: 0.9375rem; }
+  .say-it-label { font-size: 0.75rem !important; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: var(--space-1) !important; }
+
+  .others { margin-top: var(--space-5); border-top: 1px solid var(--border); padding-top: var(--space-3); }
+  .others summary { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.25rem; font-size: 0.875rem; font-weight: 550; color: var(--muted); list-style: none; }
+  .others summary:hover { color: var(--text); }
+  .others summary::before {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 150ms var(--ease);
+  }
+  .others[open] summary::before { transform: rotate(45deg); }
+  .others-list { margin-top: var(--space-2); }
+
+  /* --- Navigation ----------------------------------------------------------------- */
+  .quiz-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-4); }
+  .quiz-nav-right { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+  .hint { margin: var(--space-6) 0 0; font-size: 0.75rem; color: var(--subtle); line-height: 2; }
+  @media (hover: none) { .hint { display: none; } }
+
+  /* --- Results -------------------------------------------------------------------- */
+  .results { padding-top: var(--space-4); }
+  .results h1:focus { outline: none; }
+  .results-run { margin: var(--space-2) 0 var(--space-6); font-size: 0.875rem; }
+  .results-hero { padding: var(--space-6); }
+  .results-score-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+  .results-score { font-size: clamp(2.5rem, 8vw, 3.5rem); font-weight: 650; letter-spacing: -0.04em; line-height: 1; margin: 0; font-variant-numeric: tabular-nums; }
+  .results-facts { list-style: none; padding: 0; margin: var(--space-5) 0 0; display: grid; gap: var(--space-1); font-size: 0.875rem; color: var(--muted); }
+  .results-facts li::before { content: '–'; margin-right: var(--space-2); color: var(--subtle); }
+  .results-message { margin: var(--space-4) 0 0; font-size: 0.9375rem; }
+  .results-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-5) 0 0; }
+  .results-h2 { margin: var(--space-10) 0 var(--space-4); }
+  .results-topics { list-style: none; margin: 0; padding: 0 var(--space-5); }
+  .results-topics li { display: flex; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); font-size: 0.9rem; }
+  .results-topics li + li { border-top: 1px solid var(--border); }
+  .results-topics strong { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .missed-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); counter-reset: missed; }
+  .missed-list > li { min-width: 0; padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .missed-list p { margin: var(--space-1) 0; font-size: 0.875rem; }
+  .missed-prompt { font-weight: 600; font-size: 0.9375rem !important; margin-top: 0 !important; }
+  .missed-yours { color: var(--wrong); }
+  .missed-correct { color: var(--correct); }
+  .missed-list .btn { margin-top: var(--space-3); min-height: 2rem; max-width: 100%; padding: var(--space-1) var(--space-3); font-size: 0.8125rem; white-space: normal; }
+  @media (max-width: 40rem) {
+    .results-actions > * { flex: 1 1 auto; }
+  }
+</style>
